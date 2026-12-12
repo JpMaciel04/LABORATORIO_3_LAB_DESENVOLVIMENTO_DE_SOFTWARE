@@ -3,7 +3,7 @@ import Alerta from '../../components/Alerta.jsx';
 import { extrairErro, urlDaFoto } from '../../services/api.js';
 import { transacaoService } from '../../services/transacaoService.js';
 import { vantagemService } from '../../services/vantagemService.js';
-import { formatarMoedas } from '../../utils/formatos.js';
+import { formatarDataHora, formatarMoedas } from '../../utils/formatos.js';
 
 /** Catálogo de vantagens e resgate pelo aluno (US06, US07). */
 export default function VantagemCatalogo() {
@@ -61,7 +61,8 @@ export default function VantagemCatalogo() {
       {cupom && (
         <Alerta tipo="sucesso" aoFechar={() => setCupom(null)}>
           Resgate de "{cupom.vantagem}" confirmado! Código do cupom: <strong className="cupom">{cupom.codigoCupom}</strong>.
-          Enviamos o cupom para o seu e-mail; apresente o código na troca presencial.
+          Enviamos o cupom para o seu e-mail; apresente o código na troca presencial
+          {cupom.validoAte && <> até {formatarDataHora(cupom.validoAte)}</>}. Acompanhe ou cancele em "Meus resgates".
         </Alerta>
       )}
       <Alerta aoFechar={() => setErro('')}>{erro}</Alerta>

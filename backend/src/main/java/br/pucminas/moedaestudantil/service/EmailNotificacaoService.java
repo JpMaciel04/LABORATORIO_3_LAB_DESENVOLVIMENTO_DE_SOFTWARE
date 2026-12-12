@@ -3,6 +3,7 @@ package br.pucminas.moedaestudantil.service;
 import br.pucminas.moedaestudantil.model.Aluno;
 import br.pucminas.moedaestudantil.model.EmpresaParceira;
 import br.pucminas.moedaestudantil.model.EnvioMoedas;
+import br.pucminas.moedaestudantil.model.Estorno;
 import br.pucminas.moedaestudantil.model.Professor;
 import br.pucminas.moedaestudantil.model.ResgateVantagem;
 import br.pucminas.moedaestudantil.model.Vantagem;
@@ -82,6 +83,37 @@ public class EmailNotificacaoService implements NotificacaoService {
                 Confira este código na troca presencial.
                 """.formatted(empresa.getNome(), aluno.getNome(), resgate.getVantagem().getNome(),
                 resgate.getCodigoCupom()));
+    }
+
+    @Override
+    public void notificarSituacaoResgate(ResgateVantagem resgate, Aluno aluno) {
+        String vantagem = resgate.getVantagem().getNome();
+        String detalhe = switch (resgate.getSituacao()) {
+            case CONFIRMADO -> "A empresa parceira confirmou a utilização do seu cupom " + resgate.getCodigoCupom() + ". Aproveite!";
+            case CANCELADO -> "O resgate foi cancelado (" + resgate.getMotivoCancelamento() + ").\n"
+                    + "As " + resgate.getValor() + " moedas foram devolvidas ao seu saldo.";
+            case EXPIRADO -> "O prazo de utilização do cupom " + resgate.getCodigoCupom() + " terminou sem que ele fosse usado.";
+            default -> "A situação do seu resgate mudou para: " + resgate.getSituacao().getDescricao() + ".";
+        };
+        enviar(aluno.getEmail(), "Resgate de \"" + vantagem + "\": " + resgate.getSituacao().getDescricao().toLowerCase(), """
+                Olá, %s!
+
+                %s
+
+                Acompanhe seus resgates no Sistema de Moeda Estudantil.
+                """.formatted(aluno.getNome(), detalhe));
+    }
+
+    @Override
+    public void notificarEstorno(Estorno estorno, Aluno aluno) {
+        enviar(aluno.getEmail(), "Estorno de " + estorno.getValor() + " moedas", """
+                Olá, %s!
+
+                Um administrador estornou a operação "%s".
+                Motivo: %s
+
+                Consulte seu extrato no Sistema de Moeda Estudantil.
+                """.formatted(aluno.getNome(), estorno.getTransacaoOriginal().getDescricao(), estorno.getMotivo()));
     }
 
     private void enviar(String destinatario, String assunto, String texto) {

@@ -2,6 +2,7 @@ package br.pucminas.moedaestudantil.service;
 
 import br.pucminas.moedaestudantil.model.Aluno;
 import br.pucminas.moedaestudantil.model.EnvioMoedas;
+import br.pucminas.moedaestudantil.model.Estorno;
 import br.pucminas.moedaestudantil.model.Professor;
 import br.pucminas.moedaestudantil.model.ResgateVantagem;
 
@@ -16,4 +17,10 @@ public interface NotificacaoService {
     void enviarCupomAluno(ResgateVantagem resgate, Aluno aluno);
 
     void notificarEmpresaParceira(ResgateVantagem resgate, Aluno aluno);
+
+    /** Release 3 (2.3): o resgate foi confirmado, cancelado ou expirou. */
+    void notificarSituacaoResgate(ResgateVantagem resgate, Aluno aluno);
+
+    /** Release 3 (2.6): moedas recebidas foram estornadas por um administrador. */
+    void notificarEstorno(Estorno estorno, Aluno aluno);
 }

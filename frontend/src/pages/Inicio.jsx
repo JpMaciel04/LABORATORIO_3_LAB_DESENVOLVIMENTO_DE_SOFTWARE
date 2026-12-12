@@ -5,6 +5,7 @@ const PAGINA_INICIAL = {
   ALUNO: '/vantagens',
   PROFESSOR: '/moedas/enviar',
   EMPRESA: '/minhas-vantagens',
+  ADMINISTRADOR: '/operacoes',
 };
 
 export default function Inicio() {

@@ -8,6 +8,7 @@ const TIPOS = {
   CREDITO_SEMESTRAL: 'Crédito semestral',
   ENVIO_MOEDAS: 'Envio de moedas',
   RESGATE_VANTAGEM: 'Resgate de vantagem',
+  ESTORNO: 'Estorno',
 };
 
 function Detalhes({ transacao }) {
@@ -21,11 +22,23 @@ function Detalhes({ transacao }) {
           <span className="extrato__motivo">Motivo: {transacao.motivo}</span>
         </>
       );
+    case 'ESTORNO':
+      return (
+        <>
+          {transacao.contraparte
+            ? `${transacao.entrada ? 'Devolvido por' : 'Devolvido a'} ${transacao.contraparte}`
+            : 'Devolução de moedas'}
+          <span className="extrato__motivo">Motivo: {transacao.motivo}</span>
+        </>
+      );
     default:
       return (
         <>
           {transacao.vantagem} · {transacao.empresa}
-          <span className="extrato__motivo">Cupom: <strong className="cupom">{transacao.codigoCupom}</strong></span>
+          <span className="extrato__motivo">
+            Cupom: <strong className="cupom">{transacao.codigoCupom}</strong>
+            {transacao.situacaoDescricao && <> · {transacao.situacaoDescricao}</>}
+          </span>
         </>
       );
   }

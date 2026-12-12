@@ -4,5 +4,7 @@ package br.pucminas.moedaestudantil.model;
 public enum Perfil {
     ALUNO,
     PROFESSOR,
-    EMPRESA
+    EMPRESA,
+    /** Release 3: administra o histórico de operações e realiza estornos (funcionalidade 2.6). */
+    ADMINISTRADOR
 }

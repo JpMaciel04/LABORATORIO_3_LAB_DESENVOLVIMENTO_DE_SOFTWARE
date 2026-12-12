@@ -4,8 +4,9 @@ import Alerta from '../../components/Alerta.jsx';
 import Campo from '../../components/Campo.jsx';
 import { extrairErro } from '../../services/api.js';
 import { alunoService } from '../../services/alunoService.js';
+import { operacaoService } from '../../services/operacaoService.js';
 import { transacaoService } from '../../services/transacaoService.js';
-import { formatarMoedas } from '../../utils/formatos.js';
+import { formatarDataHora, formatarMoedas } from '../../utils/formatos.js';
 
 /** Envio de moedas do professor a um aluno da sua instituição (RN05, RN06). */
 export default function EnvioMoedasForm() {
@@ -13,7 +14,8 @@ export default function EnvioMoedasForm() {
 
   const [alunos, setAlunos] = useState([]);
   const [saldo, setSaldo] = useState(0);
-  const [formulario, setFormulario] = useState({ alunoId: parametros.get('aluno') ?? '', valor: '', motivo: '' });
+  const [formulario, setFormulario] = useState({ alunoId: parametros.get('aluno') ?? '', valor: '', motivo: '', agendadaPara: '' });
+  const [agendar, setAgendar] = useState(false);
   const [erros, setErros] = useState({});
   const [mensagemErro, setMensagemErro] = useState('');
   const [sucesso, setSucesso] = useState('');
@@ -41,16 +43,25 @@ export default function EnvioMoedasForm() {
     setMensagemErro('');
     setSucesso('');
 
+    const dados = {
+      alunoId: formulario.alunoId ? Number(formulario.alunoId) : null,
+      valor: formulario.valor === '' ? null : Number(formulario.valor),
+      motivo: formulario.motivo,
+    };
     try {
-      const envio = await transacaoService.enviarMoedas({
-        alunoId: formulario.alunoId ? Number(formulario.alunoId) : null,
-        valor: formulario.valor === '' ? null : Number(formulario.valor),
-        motivo: formulario.motivo,
-      });
       const aluno = alunos.find((a) => a.id === Number(formulario.alunoId));
-      setSaldo((atual) => atual - envio.valor);
-      setSucesso(`${formatarMoedas(envio.valor)} enviadas a ${aluno.nome}. O aluno será avisado por e-mail.`);
-      setFormulario({ alunoId: '', valor: '', motivo: '' });
+      if (agendar) {
+        // Release 3 (2.6): o envio fica pendente e pode ser cancelado em "Operações" até a data marcada.
+        const operacao = await operacaoService.agendarEnvio({ ...dados, agendadaPara: formulario.agendadaPara || null });
+        setSucesso(`Envio de ${formatarMoedas(operacao.valor)} a ${aluno.nome} agendado para `
+          + `${formatarDataHora(operacao.agendadaPara)}. Você pode cancelá-lo em "Operações" até lá.`);
+      } else {
+        const envio = await transacaoService.enviarMoedas(dados);
+        setSaldo((atual) => atual - envio.valor);
+        setSucesso(`${formatarMoedas(envio.valor)} enviadas a ${aluno.nome}. O aluno será avisado por e-mail.`);
+      }
+      setFormulario({ alunoId: '', valor: '', motivo: '', agendadaPara: '' });
+      setAgendar(false);
     } catch (e) {
       const { mensagem, campos } = extrairErro(e);
       setMensagemErro(mensagem);
@@ -99,12 +110,21 @@ export default function EnvioMoedasForm() {
                      value={formulario.valor} onChange={alterar('valor')} erro={erros.valor} />
               <Campo id="motivo" rotulo="Motivo do reconhecimento" as="textarea" className="col-4" rows={3} maxLength={500}
                      value={formulario.motivo} onChange={alterar('motivo')} erro={erros.motivo} />
+              <label className="campo campo--checkbox col-4" htmlFor="agendar">
+                <input id="agendar" type="checkbox" checked={agendar} onChange={(e) => setAgendar(e.target.checked)} />
+                Agendar o envio para uma data futura
+              </label>
+              {agendar && (
+                <Campo id="agendadaPara" rotulo="Data e hora do envio" type="datetime-local" className="col-2"
+                       value={formulario.agendadaPara} onChange={alterar('agendadaPara')} erro={erros.agendadaPara}
+                       dica="O saldo é conferido na data marcada." />
+              )}
             </div>
           </fieldset>
 
           <div className="formulario__acoes">
             <button type="submit" className="botao" disabled={enviando}>
-              {enviando ? 'Enviando…' : 'Enviar moedas'}
+              {enviando ? 'Enviando…' : agendar ? 'Agendar envio' : 'Enviar moedas'}
             </button>
           </div>
         </form>

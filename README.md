@@ -1,7 +1,7 @@
 # Sistema de Moeda Estudantil — Projeto de Software
 
 **PUC Minas — Engenharia de Software**
-Laboratório 3 — Segundo Semestre/2026
+Laboratório 3 e Laboratório 5 (Release 3) — Segundo Semestre/2026
 Disciplina: Projeto de Software — Profa. Milena Menezes Adão
 Integrantes: João Pedro Maciel de Oliveira
 
@@ -80,6 +80,17 @@ Sistema para estimular o reconhecimento do mérito estudantil por meio de uma **
 | **RN10** | Para resgatar uma vantagem, o aluno deve ter saldo suficiente; o custo é **debitado** do seu saldo. |
 | **RN11** | Cada resgate gera um **código único**. É enviado um e-mail de cupom ao aluno e um e-mail à empresa parceira, ambos com esse código, para conferência na troca presencial. |
 | **RN12** | Alunos, professores e empresas parceiras têm login e senha. Todas as funcionalidades exigem autenticação, exceto o próprio login e o auto-cadastro de aluno e de empresa parceira. |
+
+**Release 3 (Lab05)** — funcionalidades 2.3 e 2.6 do enunciado:
+
+| ID | Regra |
+|---|---|
+| **RN13** | Um resgate passa pelas situações *Solicitado → Aguardando utilização → Confirmado / Cancelado / Expirado*. Confirmado, Cancelado e Expirado são finais: nenhum evento é aceito depois deles. |
+| **RN14** | O cupom vale por **30 dias** (configurável em `CUPOM_VALIDADE_DIAS`). Só a empresa dona da vantagem confirma a utilização, e só dentro do prazo. |
+| **RN15** | O aluno pode cancelar um resgate *Aguardando utilização*; as moedas voltam ao saldo por uma transação de estorno. Cupons expirados não devolvem as moedas. |
+| **RN16** | Todo envio e todo resgate é registrado no **histórico de operações**, com solicitante, parâmetros, data e resultado (efetivada ou falha, com o motivo). |
+| **RN17** | O professor pode **agendar** um envio para uma data futura. Até a efetivação, a operação fica *Pendente* e pode ser cancelada pelo próprio professor ou pelo administrador. |
+| **RN18** | Somente o **administrador** estorna operações efetivadas. O estorno não apaga a transação original: gera uma transação compensatória que a referencia. Envio: só se o aluno ainda tiver as moedas. Resgate: só se o cupom ainda não foi utilizado (o resgate é cancelado). Um estorno não pode ser estornado. |
 
 > **Notas de modelagem**
 > - O enunciado não lista e-mail para o professor, mas ele precisa de login; adotamos o **e-mail como login** para todos os usuários, por isso o atributo fica em `Usuario`.
@@ -574,6 +585,8 @@ Com `spring.jpa.hibernate.ddl-auto=validate`, o Hibernate **confere na inicializ
 | **Herança e polimorfismo** | `Usuario`, `Transacao` | Subtipos especializam a classe abstrata; `Usuario.getPerfil()` e `Transacao.getDescricao()` são implementados por cada subtipo. |
 | **Grupos de validação** | `ValidacaoCadastro` | A mesma classe de DTO é validada de forma diferente no cadastro (senha obrigatória) e na alteração (senha opcional). |
 | **Autorização declarativa** | `SegurancaConfig`, `@PreAuthorize` | As permissões ficam declaradas fora das regras de negócio: por perfil na configuração e por posse do registro nos controllers. |
+| **State (GoF) — Release 3** | `ResgateVantagem` + `model.resgate` | O resgate (Context) delega cada evento (`cupomGerado`, `confirmar`, `cancelar`, `expirar`) ao objeto de estado da situação atual (`Solicitado`, `AguardandoUtilizacao`, `Confirmado`, `Cancelado`, `Expirado`). `EstadoResgateBase` recusa tudo por padrão, então transições não previstas são impossíveis. A enum `SituacaoResgate` é o valor persistido e aponta para o objeto de estado. Detalhes em [docs/lab05-sprint-01](docs/lab05-sprint-01/README.md). |
+| **Command (GoF) — Release 3** | `service.operacao` | `OperacaoCommand` encapsula envio, resgate e estorno (`EnviarMoedasCommand`, `ResgatarVantagemCommand`, `EstornoCommand`). O `ExecutorOperacoes` (Invoker) registra, executa, cancela e estorna sem conhecer o tipo; `OperacaoService` é o Client; `MoedaService`, `ResgateService` e `Conta` são os Receivers. `RegistroOperacao` guarda o histórico e permite reconstruir o comando (`FabricaComandos`). |
 
 ### 10.4 Padrões no front-end
 
@@ -626,6 +639,14 @@ Base: `http://localhost:8080/api`. Corpo das requisições e respostas em JSON, 
 | `POST` | `/transacoes/envios` | Professor | Envia moedas a um aluno e o notifica (UC06) | 201 · 400 · 409 · 422 |
 | `POST` | `/transacoes/resgates/{vantagemId}` | Aluno | Resgata uma vantagem, gera o cupom e envia os e-mails (UC09) | 201 · 404 · 409 · 422 |
 | `GET` | `/transacoes/extrato` | Aluno, Professor | Saldo e transações do usuário autenticado (UC07) | 200 |
+| `GET` | `/transacoes/resgates` | Aluno | Resgates do aluno com a situação de cada cupom (Release 3 · 2.3) | 200 |
+| `POST` | `/transacoes/resgates/{id}/cancelamento` | O próprio aluno | Cancela um resgate aguardando utilização e devolve as moedas (2.3) | 200 · 404 · 422 |
+| `GET` | `/cupons` | Empresa | Resgates das vantagens da empresa, com o nome do aluno (2.3) | 200 |
+| `POST` | `/cupons/{codigo}/confirmacao` | Empresa dona da vantagem | Confirma a utilização do cupom (2.3) | 200 · 404 · 422 |
+| `GET` | `/operacoes` | Aluno, Professor, Administrador | Histórico de operações: as próprias, ou todas para o administrador (2.6) | 200 |
+| `POST` | `/operacoes/envios` | Professor | Agenda um envio de moedas (`agendadaPara` futura); fica pendente (2.6) | 201 · 400 · 422 |
+| `POST` | `/operacoes/{id}/cancelamento` | Solicitante ou Administrador | Cancela uma operação pendente (2.6) | 200 · 403 · 422 |
+| `POST` | `/operacoes/{id}/estorno` | Administrador | Estorna uma operação efetivada com `{ "motivo": "..." }`; responde com a operação compensatória (2.6) | 201 · 400 · 403 · 422 |
 
 Sem token válido, as rotas protegidas respondem **401**; com um perfil sem permissão, **403**. O usuário de cada operação vem sempre do token, nunca de um campo da requisição.
 
@@ -713,6 +734,9 @@ cd backend
 | `JWT_EXPIRACAO_MINUTOS` | `120` | Validade do token |
 | `UPLOAD_DIR` | `uploads` | Diretório das fotos das vantagens |
 | `CREDITO_SEMESTRAL_CRON` | `0 5 0 * * *` | Horário da verificação diária do crédito semestral |
+| `CUPOM_VALIDADE_DIAS` | `30` | Prazo para utilizar o cupom de um resgate (Release 3) |
+| `RESGATE_EXPIRACAO_CRON` | `0 10 0 * * *` | Verificação diária dos cupons vencidos (Release 3) |
+| `OPERACOES_CRON` | `0 * * * * *` | Verificação, a cada minuto, dos envios agendados (Release 3) |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | *(sem SMTP)* | Servidor de e-mail. Sem `SPRING_MAIL_HOST`, os e-mails são escritos no log da API. |
 | `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS` | `false` | Autenticação e TLS do SMTP |
 | `MAIL_FROM` | `nao-responda@moedaestudantil.pucminas.br` | Remetente dos e-mails |
@@ -745,6 +769,8 @@ Acesse `http://localhost:5173`. Em desenvolvimento, o Vite repassa as chamadas a
 
 Os professores recebem as 1.000 moedas do semestre logo que a API inicia.
 
+**Administrador** (Release 3, criado pela migração `V4`): `admin@moedaestudantil.pucminas.br`, senha `admin123`. Acessa o histórico de todas as operações e realiza os estornos.
+
 **Perfil `demo`** (senha de todos: `demo123`):
 
 | Perfil | Login | Observação |
@@ -773,15 +799,17 @@ Os professores recebem as 1.000 moedas do semestre logo que a API inicia.
 │       │   ├── dto/                          # records de requisição/resposta e ErroDTO
 │       │   ├── security/                     # JwtService, JwtAutenticacaoFilter, UsuarioAutenticado, Sessao
 │       │   ├── service/                      # regras de negócio, e-mail, agendamento e fotos
+│       │   │   └── operacao/                 # Release 3: padrão Command (comandos, ExecutorOperacoes, OperacaoService)
 │       │   ├── repository/                   # DAO — interfaces Spring Data JPA
 │       │   ├── model/                        # entidades JPA, Perfil e Extrato
+│       │   │   └── resgate/                  # Release 3: padrão State (estados do resgate)
 │       │   ├── exception/                    # exceções e GlobalExceptionHandler
 │       │   └── config/                       # regras de acesso, BCrypt, CORS, agendamento e fotos
 │       ├── main/resources/
 │       │   ├── application.properties        # MySQL (padrão)
 │       │   ├── application-h2.properties     # perfil h2
 │       │   ├── application-demo.properties   # perfil demo
-│       │   ├── db/migration/                 # V1 (esquema), V2 (carga inicial) e V3 (bloqueio otimista) — Flyway
+│       │   ├── db/migration/                 # V1 (esquema), V2 (carga inicial), V3 (bloqueio otimista) e V4 (Release 3) — Flyway
 │       │   ├── db/demo/                      # dados da apresentação (perfil demo)
 │       │   └── fotos-demo/                   # fotos das vantagens da apresentação
 │       └── test/                             # testes de persistência, API, segurança, concorrência e e-mail
@@ -813,6 +841,13 @@ Os professores recebem as 1.000 moedas do semestre logo que a API inicia.
         ├── diagrama-componentes.puml / .png / .pdf        # componentes (v3)
         ├── diagrama-sequencia-resgate.puml / .png / .pdf  # sequência de uma requisição (novo)
         └── telas/                                         # capturas do protótipo em execução
+    └── lab05-sprint-01/                      # Release 3 - padrões de projeto (State e Command)
+        ├── README.md                                      # problemas, responsabilidades, justificativas e integração
+        ├── diagrama-estados-resgate.puml / .png / .svg    # estados de ResgateVantagem (2.3)
+        ├── visao-geral-resgate.puml / .png / .svg         # visão geral do ciclo de vida do resgate (2.3)
+        ├── diagrama-estados-operacao.puml / .png / .svg   # estados de RegistroOperacao (2.6)
+        ├── visao-geral-operacao.puml / .png / .svg        # visão geral de registro, cancelamento e estorno (2.6)
+        └── diagrama-classes-padroes.puml / .png / .svg    # classes dos dois padrões (alinhado ao código)
 ```
 
 Cada sprint tem sua própria pasta em `docs/`, preservando todas as versões dos modelos UML, conforme exigido no enunciado. Cada diagrama tem a fonte PlantUML (`.puml`), a imagem (`.png`) e uma versão em PDF vetorial (`.pdf`). Para regerar as imagens a partir das fontes:
@@ -832,6 +867,16 @@ java -DPLANTUML_LIMIT_SIZE=16384 -jar plantuml.jar -charset UTF-8 -tpng docs/spr
 | **Lab03S01** | Diagrama de Casos de Uso, Histórias de Usuário, Diagrama de Classes e Diagrama de Componentes | ✅ Entregue |
 | **Lab03S02** | Modelo ER, estratégia de acesso ao banco (ORM/DAO), CRUDs de aluno e empresa parceira (versão inicial: front-end e comunicação com back-end) | ✅ Entregue |
 | **Lab03S03** | CRUDs de aluno e empresa parceira (versão final), apresentação da arquitetura e da camada de persistência (slides) | ✅ Entregue |
+| **Lab05S01** (Release 3) | Funcionalidades 2.3 (ciclo de vida dos resgates, padrão **State**) e 2.6 (histórico e estorno de operações, padrão **Command**): problemas, responsabilidades, justificativa GRASP/GoF, integração, Diagramas de Estados e de Visão Geral — ver [docs/lab05-sprint-01](docs/lab05-sprint-01/README.md) | ✅ Entregue |
+| **Lab05 — Release 3 (implementação)** | As duas funcionalidades implementadas no back-end e no front-end, com migração `V4`, perfil de administrador e testes automatizados | ✅ Entregue |
+
+### Entregas da Release 3 (Lab05)
+
+- **2.3 Ciclo de vida dos resgates (padrão State)**: situação de cada resgate e validade do cupom; tela **"Meus resgates"** (aluno), onde é possível cancelar um cupom ainda não usado e receber as moedas de volta; tela **"Cupons"** (empresa), para confirmar o código apresentado e acompanhar os resgates; expiração diária automática dos cupons vencidos; e-mail ao aluno a cada mudança de situação.
+- **2.6 Histórico e reversão de operações (padrão Command)**: todo envio e resgate passa pelo `ExecutorOperacoes` e fica registrado, inclusive as falhas; **envio agendado** no formulário "Enviar moedas", que fica pendente e pode ser cancelado; tela **"Operações"** (aluno, professor e administrador); **estorno administrativo** com transação compensatória que referencia a original, exibida no extrato.
+- **Integração entre os padrões**: estornar um resgate é cancelá-lo, e quem decide se isso é permitido é o estado atual do resgate.
+- **Banco**: migração `V4__ciclo_vida_resgate_e_historico_operacoes.sql` (colunas do ciclo de vida, tipo `ESTORNO`, tabela `registro_operacao`, tabela `administrador`), sem alterar as migrações anteriores.
+- **Testes automatizados**: 113 testes (83 anteriores + 30 novos): transições do State sem Spring (`CicloVidaResgateTest`), ciclo de vida pela API (`CicloVidaResgateControllerTest`), histórico, agendamento, cancelamento e estorno (`OperacaoControllerTest`) e o comportamento transacional real do executor (`ExecutorOperacoesTransacaoTest`).
 
 ### Entregas da Sprint 3
 

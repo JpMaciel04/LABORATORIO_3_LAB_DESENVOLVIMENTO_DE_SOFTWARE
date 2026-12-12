@@ -61,7 +61,14 @@ public class SegurancaConfig {
 
                         .requestMatchers(HttpMethod.POST, "/api/transacoes/envios").hasRole("PROFESSOR")
                         .requestMatchers(HttpMethod.POST, "/api/transacoes/resgates/**").hasRole("ALUNO")
+                        .requestMatchers(HttpMethod.GET, "/api/transacoes/resgates").hasRole("ALUNO")
                         .requestMatchers(HttpMethod.GET, "/api/transacoes/extrato").hasAnyRole("ALUNO", "PROFESSOR")
+
+                        // Release 3: conferência de cupons (2.3) e histórico de operações (2.6).
+                        .requestMatchers("/api/cupons/**").hasRole("EMPRESA")
+                        .requestMatchers(HttpMethod.POST, "/api/operacoes/envios").hasRole("PROFESSOR")
+                        .requestMatchers(HttpMethod.POST, "/api/operacoes/*/estorno").hasRole("ADMINISTRADOR")
+                        .requestMatchers("/api/operacoes/**").hasAnyRole("ALUNO", "PROFESSOR", "ADMINISTRADOR")
 
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAutenticacaoFilter(jwtService, usuarioRepository), UsernamePasswordAuthenticationFilter.class)

@@ -15,6 +15,9 @@ import EnvioMoedasForm from './pages/moedas/EnvioMoedasForm.jsx';
 import VantagemCatalogo from './pages/vantagens/VantagemCatalogo.jsx';
 import VantagemForm from './pages/vantagens/VantagemForm.jsx';
 import VantagemLista from './pages/vantagens/VantagemLista.jsx';
+import MeusResgates from './pages/resgates/MeusResgates.jsx';
+import Cupons from './pages/cupons/Cupons.jsx';
+import Operacoes from './pages/operacoes/Operacoes.jsx';
 
 export default function App() {
   return (
@@ -27,6 +30,7 @@ export default function App() {
 
         <Route element={<RotaProtegida perfis={['ALUNO']} />}>
           <Route path="vantagens" element={<VantagemCatalogo />} />
+          <Route path="resgates" element={<MeusResgates />} />
           <Route path="aluno/perfil" element={<AlunoPerfil />} />
           <Route path="aluno/perfil/editar" element={<AlunoForm edicao />} />
         </Route>
@@ -47,6 +51,11 @@ export default function App() {
           <Route path="minhas-vantagens/:id/editar" element={<VantagemForm />} />
           <Route path="empresa/perfil" element={<EmpresaPerfil />} />
           <Route path="empresa/perfil/editar" element={<EmpresaForm edicao />} />
+          <Route path="cupons" element={<Cupons />} />
+        </Route>
+
+        <Route element={<RotaProtegida perfis={['ALUNO', 'PROFESSOR', 'ADMINISTRADOR']} />}>
+          <Route path="operacoes" element={<Operacoes />} />
         </Route>
 
         <Route path="*" element={<NaoEncontrada />} />

@@ -1,6 +1,7 @@
 package br.pucminas.moedaestudantil.repository;
 
 import br.pucminas.moedaestudantil.model.Aluno;
+import br.pucminas.moedaestudantil.model.Conta;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -25,4 +26,7 @@ public interface AlunoRepository extends JpaRepository<Aluno, Long> {
     /** Inclui alunos desativados: o nome continua aparecendo no histórico dos extratos (RN08). */
     @Query("select a.conta.id as contaId, a.nome as nome from Aluno a where a.conta.id in :contaIds")
     List<TitularConta> findTitulares(Collection<Long> contaIds);
+
+    /** Dono de uma conta (usado para avisar o aluno sobre mudanças no resgate). */
+    Optional<Aluno> findByConta(Conta conta);
 }

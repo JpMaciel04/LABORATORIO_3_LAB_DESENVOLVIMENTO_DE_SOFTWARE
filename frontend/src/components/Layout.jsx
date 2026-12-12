@@ -4,7 +4,9 @@ import { useAutenticacao } from '../contexts/AutenticacaoContext.jsx';
 const MENUS = {
   ALUNO: [
     { rota: '/vantagens', rotulo: 'Vantagens' },
+    { rota: '/resgates', rotulo: 'Meus resgates' },
     { rota: '/extrato', rotulo: 'Extrato' },
+    { rota: '/operacoes', rotulo: 'Operações' },
     { rota: '/empresas', rotulo: 'Empresas parceiras' },
     { rota: '/aluno/perfil', rotulo: 'Meu cadastro' },
   ],
@@ -12,11 +14,16 @@ const MENUS = {
     { rota: '/moedas/enviar', rotulo: 'Enviar moedas' },
     { rota: '/alunos', rotulo: 'Alunos' },
     { rota: '/extrato', rotulo: 'Extrato' },
+    { rota: '/operacoes', rotulo: 'Operações' },
     { rota: '/empresas', rotulo: 'Empresas parceiras' },
   ],
   EMPRESA: [
     { rota: '/minhas-vantagens', rotulo: 'Minhas vantagens' },
+    { rota: '/cupons', rotulo: 'Cupons' },
     { rota: '/empresa/perfil', rotulo: 'Minha empresa' },
+  ],
+  ADMINISTRADOR: [
+    { rota: '/operacoes', rotulo: 'Operações' },
   ],
 };
 
@@ -54,7 +61,7 @@ export default function Layout() {
       </main>
 
       <footer className="rodape">
-        PUC Minas · Projeto de Software · Lab03 — Sprint 3
+        PUC Minas · Laboratório de Desenvolvimento de Software · Lab05 — Release 3
       </footer>
     </>
   );

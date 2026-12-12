@@ -1,0 +1,225 @@
+@startuml diagrama-classes-padroes
+' Sistema de Moeda Estudantil - PUC Minas - Laboratório de Desenvolvimento de Software
+' Lab05 - Diagrama de Classes - integração dos padrões State (2.3) e Command (2.6) com a arquitetura existente.
+' Versão alinhada à implementação da Release 3. Classes existentes em branco; novas <<novo>>; alteradas <<alterado>>.
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+hide circle
+hide empty members
+skinparam class {
+  BackgroundColor<<novo>> #E7F6EC
+  BackgroundColor<<alterado>> #FFF4D6
+}
+
+package "controller" {
+  class TransacaoController <<alterado>> {
+    + enviarMoedas(dto, professor): TransacaoDTO
+    + resgatarVantagem(vantagemId, aluno): TransacaoDTO
+    + listarResgates(aluno): List<ResgateDTO>
+    + cancelarResgate(resgateId, aluno): TransacaoDTO
+    + consultarExtrato(usuario): ExtratoDTO
+  }
+  class CupomController <<novo>> {
+    + listar(empresa): List<ResgateDTO>
+    + confirmar(codigo, empresa): ResgateDTO
+  }
+  class OperacaoController <<novo>> {
+    + consultar(usuario): List<OperacaoDTO>
+    + agendarEnvio(dto, professor): OperacaoDTO
+    + cancelar(id, usuario): OperacaoDTO
+    + estornar(id, dto, administrador): OperacaoDTO
+  }
+}
+
+package "service" {
+  class ResgateService <<alterado>> {
+    + resgatarVantagem(alunoId, vantagemId): ResgateVantagem
+    + confirmarUtilizacao(codigo, empresaId): ResgateVantagem
+    + cancelarPeloAluno(resgateId, alunoId): Estorno
+    + cancelar(resgate, motivo): Estorno
+    + expirarVencidos(agora): int
+  }
+  class MoedaService {
+    + enviarMoedas(...): EnvioMoedas
+  }
+  class EstornoService <<novo>> {
+    + compensar(original, motivo): Estorno
+  }
+  class ResgateExpiracaoScheduler <<novo>> {
+    + executar(): void
+  }
+
+  package "operacao (Command)" {
+    class OperacaoService <<novo>> {
+      + solicitarEnvio(professorId, alunoId, valor, motivo, agendadaPara): RegistroOperacao
+      + solicitarResgate(alunoId, vantagemId): RegistroOperacao
+      + consultar(usuarioId, perfil): List<RegistroOperacao>
+      + cancelar(id, usuarioId, perfil): RegistroOperacao
+      + estornar(id, motivo, administradorId): RegistroOperacao
+    }
+    note top of OperacaoService : Client
+    class ExecutorOperacoes <<novo>> {
+      + registrar(registro): RegistroOperacao
+      + efetivar(registroId): RegistroOperacao
+      + cancelar(registroId, verificarPermissao): RegistroOperacao
+      + estornar(registroId, criarEstorno): RegistroOperacao
+      + efetivarAgendadas(agora): int
+    }
+    note top of ExecutorOperacoes : Invoker
+    class FabricaComandos <<novo>> {
+      ~ criar(registro): OperacaoCommand
+    }
+    interface OperacaoCommand <<novo>> {
+      + getTipo(): TipoOperacao
+      + executar(): Transacao
+      + validarEstorno(): void
+      + compensar(motivo): Transacao
+    }
+    class EnviarMoedasCommand <<novo>>
+    class ResgatarVantagemCommand <<novo>>
+    class EstornoCommand <<novo>> {
+      - original: OperacaoCommand
+      - motivo: String
+    }
+    class OperacaoAgendadaScheduler <<novo>> {
+      + executar(): void
+    }
+  }
+}
+
+package "model" {
+  abstract class Transacao {
+    - valor: int
+    - dataHora: LocalDateTime
+  }
+  class EnvioMoedas
+  class ResgateVantagem <<alterado>> {
+    - codigoCupom: String
+    - situacao: SituacaoResgate
+    - validoAte: LocalDateTime
+    - dataUtilizacao: LocalDateTime
+    - motivoCancelamento: String
+    + cupomGerado(validadeDias): void
+    + confirmar(empresa, agora): void
+    + cancelar(motivo): void
+    + expirar(agora): void
+    + permiteCancelamento(): boolean
+  }
+  class Estorno <<novo>> {
+    - transacaoOriginal: Transacao
+    - motivo: String
+  }
+  class Conta {
+    + creditar(valor): void
+    + debitar(valor): void
+  }
+  class Administrador <<novo>>
+
+  package "resgate (State)" {
+    interface EstadoResgate <<novo>> {
+      + cupomGerado(r, validadeDias): void
+      + confirmar(r, empresa, agora): void
+      + cancelar(r, motivo): void
+      + expirar(r, agora): void
+      + isFinal(): boolean
+      + permiteCancelamento(): boolean
+    }
+    enum SituacaoResgate <<novo>> {
+      SOLICITADO
+      AGUARDANDO_UTILIZACAO
+      CONFIRMADO
+      CANCELADO
+      EXPIRADO
+      + estado(): EstadoResgate
+    }
+    abstract class EstadoResgateBase <<novo>>
+    class Solicitado <<novo>>
+    class AguardandoUtilizacao <<novo>>
+    class Confirmado <<novo>>
+    class Cancelado <<novo>>
+    class Expirado <<novo>>
+  }
+
+  class RegistroOperacao <<novo>> {
+    - tipo: TipoOperacao
+    - status: StatusOperacao
+    - solicitante: Usuario
+    - aluno: Aluno
+    - vantagem: Vantagem
+    - valor: Integer
+    - motivo: String
+    - agendadaPara: LocalDateTime
+    - efetivadaEm: LocalDateTime
+    - motivoFalha: String
+    - transacao: Transacao
+    - operacaoOriginal: RegistroOperacao
+    - estornadaPor: RegistroOperacao
+    + iniciar(): void
+    + efetivar(transacao): void
+    + falhar(motivo): void
+    + cancelar(): void
+    + verificarEstornavel(): void
+  }
+  enum StatusOperacao <<novo>> {
+    PENDENTE
+    EM_EXECUCAO
+    EFETIVADA
+    FALHOU
+    CANCELADA
+    ESTORNADA
+  }
+  enum TipoOperacao <<novo>> {
+    ENVIO_MOEDAS
+    RESGATE_VANTAGEM
+    ESTORNO
+  }
+}
+
+TransacaoController --> OperacaoService
+TransacaoController --> ResgateService
+OperacaoController --> OperacaoService
+CupomController --> ResgateService
+
+OperacaoService --> ExecutorOperacoes : entrega o registro
+ExecutorOperacoes --> FabricaComandos
+ExecutorOperacoes --> RegistroOperacao : registra histórico
+ExecutorOperacoes ..> OperacaoCommand : executa
+FabricaComandos ..> OperacaoCommand : cria
+OperacaoAgendadaScheduler --> ExecutorOperacoes
+OperacaoCommand <|.. EnviarMoedasCommand
+OperacaoCommand <|.. ResgatarVantagemCommand
+OperacaoCommand <|.. EstornoCommand
+EstornoCommand o--> OperacaoCommand : original
+EnviarMoedasCommand ..> MoedaService : receiver
+EnviarMoedasCommand ..> EstornoService : compensar
+ResgatarVantagemCommand ..> ResgateService : receiver
+
+ResgateService --> ResgateVantagem
+ResgateService --> EstornoService
+ResgateExpiracaoScheduler --> ResgateService
+EstornoService ..> Estorno : cria
+EstornoService ..> Conta : movimento inverso
+
+Transacao <|-- EnvioMoedas
+Transacao <|-- ResgateVantagem
+Transacao <|-- Estorno
+Estorno --> Transacao : original
+Transacao --> Conta
+
+ResgateVantagem --> SituacaoResgate
+SituacaoResgate ..> EstadoResgate : estado()
+EstadoResgate <|.. EstadoResgateBase
+EstadoResgateBase <|-- Solicitado
+EstadoResgateBase <|-- AguardandoUtilizacao
+EstadoResgateBase <|-- Confirmado
+EstadoResgateBase <|-- Cancelado
+EstadoResgateBase <|-- Expirado
+
+RegistroOperacao --> StatusOperacao
+RegistroOperacao --> TipoOperacao
+RegistroOperacao --> "0..1" Transacao
+RegistroOperacao ..> Administrador : solicitante do estorno
+
+@enduml

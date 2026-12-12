@@ -1,0 +1,119 @@
+@startuml visao-geral-operacao
+' Sistema de Moeda Estudantil - PUC Minas - Laboratório de Desenvolvimento de Software
+' Lab05S01 - Diagrama de Visão Geral (Interaction Overview) - Funcionalidade 2.6: histórico e reversão
+' Padrão Command: o controller cria o comando; o ExecutorOperacoes (Invoker) registra, executa,
+' cancela e estorna sem conhecer a operação concreta; Conta e repositórios são os Receivers.
+
+skinparam shadowing false
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #555555
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam SwimlaneTitleFontStyle bold
+
+title Visão geral - Registro, cancelamento e estorno de operações
+
+|#E8F0F8|Solicitante (Professor / Aluno)|
+start
+:Solicita envio de moedas
+ou resgate de vantagem;
+
+|#FFF4D6|Controller + OperacaoService (Client)|
+:Cria o comando concreto
+(EnviarMoedasCommand ou
+ResgatarVantagemCommand);
+:executor.registrar(comando);
+
+|#E7F6EC|ExecutorOperacoes (Invoker)|
+:Grava RegistroOperacao
+**Pendente** (solicitante, tipo,
+parâmetros, data);
+if (Efetivação agendada?) then (sim)
+  |Solicitante (Professor / Aluno)|
+  :Vê a operação como pendente;
+  if (Deseja cancelar antes da data?) then (sim)
+    |ExecutorOperacoes (Invoker)|
+    if (Ainda Pendente?) then (sim)
+      :registro.cancelar()\n→ **Cancelada**;
+      note right: nenhuma conta foi alterada
+      stop
+    else (não)
+      |ExecutorOperacoes (Invoker)|
+      :Recusa: já efetivada\n(só cabe estorno);
+    endif
+  else (não)
+  endif
+  |#F3F3F3|Agendador (Tempo)|
+  :Data de efetivação atingida;
+else (não)
+endif
+
+|ExecutorOperacoes (Invoker)|
+:registro → **Em execução**;
+:comando.executar();
+
+|#EDE3F6|Comando + Receivers (Conta, repositórios)|
+:Valida regras de negócio
+(saldo, instituição, vantagem ativa);
+if (Regras atendidas?) then (não)
+  |ExecutorOperacoes (Invoker)|
+  :rollback; registro → **Falhou**
+  com o motivo;
+  |Solicitante (Professor / Aluno)|
+  :Recebe o erro (HTTP 422);
+  stop
+else (sim)
+  |Comando + Receivers (Conta, repositórios)|
+  :Debita / credita as contas
+  e grava a Transacao;
+endif
+
+|ExecutorOperacoes (Invoker)|
+:registro → **Efetivada**;
+
+|Solicitante (Professor / Aluno)|
+:Consulta o histórico
+de operações;
+
+|#FBE3E3|Administrador|
+if (Estorno solicitado?) then (não)
+  stop
+else (sim)
+  |Administrador|
+  :Escolhe a operação efetivada
+  e informa o motivo;
+endif
+
+|Controller + OperacaoService (Client)|
+:Cria EstornoCommand(original, motivo);
+
+|ExecutorOperacoes (Invoker)|
+:comando.validarEstorno();
+if (Regra de estorno atendida?) then (não)
+  :Recusa o estorno (HTTP 422)
+  e mantém a operação Efetivada;
+  |Administrador|
+  :Vê o motivo da recusa;
+  stop
+else (sim)
+  |ExecutorOperacoes (Invoker)|
+  :Registra a operação de estorno
+  (tipo ESTORNO) e a executa;
+  |Comando + Receivers (Conta, repositórios)|
+  :Movimenta as contas em sentido inverso;
+  :Grava nova Transacao ESTORNO
+  com transacao_original_id;
+  if (Original é um resgate?) then (sim)
+    :resgate.cancelar()\n(State: Aguardando → Cancelado);
+  else (não)
+  endif
+  |ExecutorOperacoes (Invoker)|
+  :Original → **Estornada**,
+  apontando para o estorno;
+endif
+
+|Administrador|
+:Histórico mostra a operação
+original e a compensatória;
+stop
+
+@enduml

@@ -1,0 +1,103 @@
+@startuml visao-geral-resgate
+' Sistema de Moeda Estudantil - PUC Minas - Laboratório de Desenvolvimento de Software
+' Lab05S01 - Diagrama de Visão Geral (Interaction Overview) - Funcionalidade 2.3: ciclo de vida dos resgates
+' Raias = responsáveis. As atividades de ResgateVantagem delegam ao objeto de estado atual (padrão State).
+
+skinparam shadowing false
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #555555
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam SwimlaneTitleFontStyle bold
+
+title Visão geral - Ciclo de vida de um resgate de vantagem
+
+|#E8F0F8|Aluno|
+start
+:Escolhe uma vantagem no catálogo
+e clica em "Resgatar";
+
+|#FFF4D6|ResgateService (Controlador)|
+:Busca aluno e vantagem ativos;
+if (Vantagem ativa e saldo >= custo?) then (não)
+  :Recusa (HTTP 422);
+  |Aluno|
+  :Vê a mensagem de erro;
+  stop
+else (sim)
+  |#E7F6EC|ResgateVantagem + EstadoResgate|
+  :conta.debitar(custo);
+endif
+
+:Cria resgate no estado **Solicitado**;
+:Gera código de cupom único;
+if (Código gerado?) then (não)
+  :estado.cancelar()\n→ **Cancelado**, devolve moedas;
+  |Aluno|
+  :Recebe aviso de falha;
+  stop
+else (sim)
+  |ResgateVantagem + EstadoResgate|
+  :estado.cupomGerado()\n→ **Aguardando utilização**;
+  :validoAte = agora + prazo de validade
+  (lido de ConfiguracaoSistema);
+endif
+
+|#F3F3F3|NotificacaoService|
+:Envia cupom ao aluno e aviso
+à empresa (após o commit);
+
+|Aluno|
+:Recebe o cupom por e-mail;
+
+split
+  |#EDE3F6|Empresa Parceira|
+  :Aluno apresenta o cupom;
+  :Informa o código em
+  "Confirmar utilização";
+  |ResgateService (Controlador)|
+  :Localiza o resgate pelo código;
+  |ResgateVantagem + EstadoResgate|
+  if (Estado aceita confirmar?\n[Aguardando, empresa dona, dentro do prazo]) then (sim)
+    :estado.confirmar()\n→ **Confirmado**;
+    |NotificacaoService|
+    :E-mail de confirmação ao aluno;
+  else (não)
+    |ResgateVantagem + EstadoResgate|
+    :TransicaoInvalidaException
+    (já confirmado, cancelado ou expirado);
+    |Empresa Parceira|
+    :Vê o motivo da recusa;
+  endif
+split again
+  |Aluno|
+  :Solicita o cancelamento
+  em "Meus resgates";
+  |ResgateVantagem + EstadoResgate|
+  if (Estado aceita cancelar?\n[Aguardando utilização]) then (sim)
+    :estado.cancelar(motivo)\n→ **Cancelado**;
+    :EstornoService.compensar()
+devolve as moedas (ESTORNO);
+  else (não)
+    :TransicaoInvalidaException (HTTP 422);
+  endif
+split again
+  |#FDEBD3|Agendador (Tempo)|
+  :Verificação diária
+  de cupons vencidos;
+  |ResgateVantagem + EstadoResgate|
+  if (agora > validoAte\nE estado Aguardando?) then (sim)
+    :estado.expirar()\n→ **Expirado**;
+    |NotificacaoService|
+    :E-mail de expiração ao aluno;
+  else (não)
+    |ResgateVantagem + EstadoResgate|
+    :Nada a fazer;
+  endif
+end split
+
+|ResgateService (Controlador)|
+:Persiste o novo estado
+(coluna resgate.situacao);
+stop
+
+@enduml

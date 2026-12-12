@@ -1,0 +1,67 @@
+@startuml diagrama-estados-resgate
+' Sistema de Moeda Estudantil - PUC Minas - Laboratório de Desenvolvimento de Software
+' Lab05S01 - Diagrama de Estados - Funcionalidade 2.3: Controle do ciclo de vida dos resgates
+' Objeto: ResgateVantagem. Cada estado é uma classe do padrão State (EstadoResgate);
+' a transição só existe se o estado atual a aceitar: as demais lançam TransicaoInvalidaException (HTTP 422).
+
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #555555
+  ArrowColor #333333
+}
+hide empty description
+
+[*] --> Solicitado : aluno.solicitarResgate(vantagem)\n[vantagem ativa e saldo >= custo]\n/ conta.debitar(custo)
+
+state Solicitado #FFF4D6 {
+  Solicitado : entry / registra data da solicitação
+  Solicitado : do / gera código de cupom único (XXXX-XXXX-XXXX)
+}
+
+state "Aguardando utilização" as Aguardando #E8F0F8 {
+  Aguardando : entry / validoAte = agora + prazoValidadeCupom
+  Aguardando : entry / e-mail do cupom ao aluno e aviso à empresa
+}
+
+state Confirmado #E7F6EC {
+  Confirmado : entry / registra data de utilização
+  Confirmado : entry / e-mail de confirmação ao aluno
+}
+
+state Cancelado #FBE3E3 {
+  Cancelado : entry / devolve as moedas (transação de ESTORNO)
+  Cancelado : entry / registra motivo do cancelamento
+}
+
+state Expirado #EEEEEE {
+  Expirado : entry / cupom invalidado
+  Expirado : entry / e-mail de expiração ao aluno
+}
+
+Solicitado --> Aguardando : cupomGerado\n/ notificar aluno e empresa
+Solicitado --> Cancelado : falhaNaGeracao\n[código não pôde ser gerado]
+
+Aguardando --> Confirmado : confirmarUtilizacao(codigo)\n[empresa dona da vantagem\nE agora <= validoAte]
+Aguardando --> Cancelado : cancelar(motivo)\n[solicitado pelo aluno ou\nestorno administrativo]
+Aguardando --> Expirado : when(agora > validoAte)\n/ verificação diária agendada
+Aguardando --> Aguardando : reenviarCupom()\n/ reenvia e-mail (sem mudar de estado)
+
+Confirmado --> [*]
+Cancelado --> [*]
+Expirado --> [*]
+
+note right of Confirmado
+  Estados finais: nenhuma transição sai deles.
+  Ex.: confirmar() ou cancelar() em um resgate
+  Confirmado é recusado pelo próprio estado
+  (um resgate confirmado não volta a Solicitado).
+end note
+
+note bottom of Expirado
+  As moedas de um cupom expirado não são
+  devolvidas (regra configurável pelo
+  componente de configurações - 2.1).
+end note
+
+@enduml

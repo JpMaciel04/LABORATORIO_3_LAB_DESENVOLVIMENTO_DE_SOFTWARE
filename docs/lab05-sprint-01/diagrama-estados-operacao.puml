@@ -1,0 +1,81 @@
+@startuml diagrama-estados-operacao
+' Sistema de Moeda Estudantil - PUC Minas - Laboratório de Desenvolvimento de Software
+' Lab05S01 - Diagrama de Estados - Funcionalidade 2.6: Histórico e reversão de operações
+' Objeto: RegistroOperacao, o registro persistido de um comando (padrão Command)
+' do tipo ENVIO_MOEDAS ou RESGATE_VANTAGEM. Um registro nunca é apagado.
+
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #555555
+  ArrowColor #333333
+}
+hide empty description
+
+[*] --> Pendente : executor.registrar(comando)\n/ grava solicitante, tipo, parâmetros e data
+
+state Pendente #FFF4D6 {
+  Pendente : entry / operação registrada, ainda sem efeito nas contas
+  Pendente : do / aguarda efetivação (imediata ou na data agendada)
+}
+
+state "Em execução" as EmExecucao #E8F0F8 {
+  EmExecucao : entry / comando.executar()
+  EmExecucao : do / valida regras (saldo, instituição, vantagem ativa)
+}
+
+state Efetivada #E7F6EC {
+  Efetivada : entry / grava a Transacao e o horário de efetivação
+}
+
+state Falhou #FBE3E3 {
+  Falhou : entry / grava o motivo (ex.: saldo insuficiente)
+}
+
+state Cancelada #EEEEEE {
+  Cancelada : entry / grava quem cancelou e quando
+}
+
+state Estornada #EDE3F6 {
+  Estornada : entry / referencia a operação compensatória
+}
+
+Pendente --> EmExecucao : efetivar()\n[data de efetivação atingida]
+Pendente --> Cancelada : cancelar()\n[solicitante ou administrador]
+
+EmExecucao --> Efetivada : sucesso\n/ commit da transação
+EmExecucao --> Falhou : RegraNegocioException\n/ rollback
+
+Efetivada --> Estornada : estornar(motivo)\n[perfil ADMINISTRADOR\nE regra de estorno atendida]\n/ executa EstornoCommand (operação compensatória)
+Efetivada --> [*]
+
+Falhou --> [*]
+Cancelada --> [*]
+Estornada --> [*]
+
+note right of Efetivada
+  Regra de estorno, por tipo de comando:
+  - Envio de moedas: aluno ainda tem saldo >= valor.
+  - Resgate: resgate em "Aguardando utilização"
+    (o estorno cancela o resgate - ver 2.3).
+end note
+
+note bottom of Estornada
+  O estorno não apaga a transação original:
+  gera uma nova transação ESTORNO, em sentido
+  inverso, com referência à original
+  (transacao_original_id), preservando o histórico.
+  A operação de estorno é ela mesma um
+  RegistroOperacao (tipo ESTORNO), que pode
+  passar por Pendente, Efetivada ou Falhou,
+  mas não pode ser estornada.
+end note
+
+note left of Pendente
+  Cancelar só é possível
+  antes da efetivação:
+  Efetivada não aceita cancelar(),
+  apenas estornar().
+end note
+
+@enduml
